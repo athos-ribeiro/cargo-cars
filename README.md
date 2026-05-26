@@ -121,37 +121,6 @@ error[cosmetic::hex_case]: use lowercase for hex literals
 | 1 | Violations found |
 | 2 | Tool error (parse failure, config error) |
 
-## Project structure
-
-```
-src/
-  main.rs              # CLI entry point
-  lib.rs               # Core types (Discipline trait, Violation, etc.)
-  analyzer.rs          # Analysis orchestrator + suppression filtering
-  config.rs            # Configuration loading (.cars.toml)
-  suppression.rs       # Inline suppression comment parsing
-  disciplines.rs       # Discipline registry
-  disciplines/         # One module per discipline
-    cosmetic.rs        naming.rs          import.rs
-    pattern_matching.rs code.rs           error_panic.rs
-    function.rs        ordering.rs        unsafe_code.rs
-    structural.rs      comment.rs
-  reporter.rs          # Reporter module declarations
-  reporter/
-    console.rs         json.rs            sarif.rs
-  fixer.rs             # Fix application engine
-  spelling.rs          # Spelling module declarations
-  spelling/
-    dictionary.rs      # UK spelling via hunspell + built-in word map
-tests/
-  test_basic_analysis.rs   test_auto_fix.rs
-  test_config.rs           test_output_formats.rs
-  test_fixtures.rs
-  fixtures/
-    pass/              # Code that should pass all checks
-    fail/              # Code that should trigger violations
-```
-
 ## Testing
 
 ```bash
