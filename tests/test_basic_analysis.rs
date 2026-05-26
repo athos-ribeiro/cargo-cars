@@ -1,24 +1,22 @@
 //! Integration tests for basic analysis functionality
 
-use assert_cmd::Command;
+mod common;
+
 use predicates::prelude::*;
 use std::fs;
 use tempfile::TempDir;
 
 #[test]
 fn test_basic_analysis_no_violations() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xabcd;
     println!("Hello, world!");
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg(&test_file);
+    let mut cmd = common::cars_cmd();
+    cmd.arg(&test_file);
     
     cmd.assert()
         .success()
@@ -27,17 +25,14 @@ fn main() {
 
 #[test]
 fn test_basic_analysis_with_violations() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg(&test_file);
+    let mut cmd = common::cars_cmd();
+    cmd.arg(&test_file);
     
     cmd.assert()
         .failure()
@@ -47,8 +42,8 @@ fn main() {
 
 #[test]
 fn test_help_flag() {
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg("--help");
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--help");
     
     cmd.assert()
         .success()
@@ -57,8 +52,8 @@ fn test_help_flag() {
 
 #[test]
 fn test_version_flag() {
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg("--version");
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--version");
     
     cmd.assert()
         .success();
@@ -73,8 +68,8 @@ fn test_multiple_files() {
     fs::write(&file1, "fn main() { let x = 0xabcd; }").unwrap();
     fs::write(&file2, "fn test() { let y = 0xabcd; }").unwrap();
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg(&file1).arg(&file2);
+    let mut cmd = common::cars_cmd();
+    cmd.arg(&file1).arg(&file2);
     
     cmd.assert()
         .success()
@@ -90,8 +85,8 @@ fn test_directory_analysis() {
     let main_rs = src_dir.join("main.rs");
     fs::write(&main_rs, "fn main() { let x = 0xabcd; }").unwrap();
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg(&src_dir);
+    let mut cmd = common::cars_cmd();
+    cmd.arg(&src_dir);
     
     cmd.assert()
         .success();

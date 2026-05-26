@@ -77,27 +77,19 @@ impl<'a> FunctionVisitor<'a> {
             if count <= 1 {
                 let start = item_fn.sig.ident.span().start();
 
-                self.violations.push(Violation {
-                    discipline: "function",
-                    rule: "single_use_generic",
-                    message: format!(
+                self.violations.push(Violation::new("function", "single_use_generic", format!(
                         "Generic type parameter `{}` is used only once in function `{}`; consider using `impl Trait` instead",
                         param_name,
                         item_fn.sig.ident
-                    ),
-                    location: Location {
+                    ), Location {
                         file: self.file.path.clone(),
                         line: start.line,
                         column: start.column + 1,
                         length: None,
-                    },
-                    suggestion: Some(format!(
+                    }).with_suggestion(format!(
                         "Replace `{}` with `impl Trait` syntax",
                         param_name
-                    )),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    )));
             }
         }
     }
@@ -118,26 +110,18 @@ impl<'a> FunctionVisitor<'a> {
                         let line = start.line;
                         let column = start.column + 1;
 
-                        self.violations.push(Violation {
-                            discipline: "function",
-                            rule: "unused_param",
-                            message: format!(
+                        self.violations.push(Violation::new("function", "unused_param", format!(
                                 "Parameter `{}` in function `{}` appears unused",
                                 name, item_fn.sig.ident
-                            ),
-                            location: Location {
+                            ), Location {
                                 file: self.file.path.clone(),
                                 line,
                                 column,
                                 length: None,
-                            },
-                            suggestion: Some(format!(
+                            }).with_suggestion(format!(
                                 "Add `let _ = {};` at the start of the function body, or prefix with `_`",
                                 name
-                            )),
-                            fix: None,
-                            auto_fixable: false,
-                        });
+                            )));
                     }
                 }
             }
@@ -178,25 +162,17 @@ impl<'a> FunctionVisitor<'a> {
             match expr {
                 syn::Expr::Call(_) | syn::Expr::MethodCall(_) => {
                     let start = item_fn.sig.ident.span().start();
-                    self.violations.push(Violation {
-                        discipline: "function",
-                        rule: "no_information_return",
-                        message: format!(
+                    self.violations.push(Violation::new("function", "no_information_return", format!(
                             "function `{}` returns `Result<()>` but tail-returns a call; use `?` and explicit `Ok(())`",
                             item_fn.sig.ident
-                        ),
-                        location: Location {
+                        ), Location {
                             file: self.file.path.clone(),
                             line: start.line,
                             column: start.column + 1,
                             length: None,
-                        },
-                        suggestion: Some(
+                        }).with_suggestion(
                             "Replace the tail call with `call()?; Ok(())`".to_string(),
-                        ),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        ));
                 }
                 _ => {}
             }

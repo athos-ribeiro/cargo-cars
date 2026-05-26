@@ -11,6 +11,9 @@ pub mod reporter;
 pub mod suppression;
 pub mod spelling;
 
+#[cfg(test)]
+pub mod test_utils;
+
 use std::path::PathBuf;
 use thiserror::Error;
 
@@ -89,6 +92,39 @@ pub struct Violation {
     pub auto_fixable: bool,
 }
 
+impl Violation {
+    /// Create a new violation with required fields. Optional fields default to `None`/`false`.
+    pub fn new(
+        discipline: &'static str,
+        rule: &'static str,
+        message: impl Into<String>,
+        location: Location,
+    ) -> Self {
+        Self {
+            discipline,
+            rule,
+            message: message.into(),
+            location,
+            suggestion: None,
+            fix: None,
+            auto_fixable: false,
+        }
+    }
+
+    /// Set the suggestion text.
+    pub fn with_suggestion(mut self, suggestion: impl Into<String>) -> Self {
+        self.suggestion = Some(suggestion.into());
+        self
+    }
+
+    /// Set the auto-fix and mark the violation as auto-fixable.
+    pub fn with_fix(mut self, fix: Fix) -> Self {
+        self.fix = Some(fix);
+        self.auto_fixable = true;
+        self
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Location {
     pub file: PathBuf,
@@ -142,3 +178,5 @@ pub fn line_col_to_byte_offset(content: &str, line: usize, column: usize) -> usi
     }
     content.len()
 }
+
+

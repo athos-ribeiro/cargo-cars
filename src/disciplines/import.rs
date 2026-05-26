@@ -153,23 +153,15 @@ impl ImportDiscipline {
                     for span in spans {
                         let start = span.start();
                         let (line, column) = (start.line, start.column + 1);
-                        violations.push(Violation {
-                            discipline: "import",
-                            rule: "wildcard",
-                            message: "Avoid wildcard imports; use explicit imports instead"
-                                .to_string(),
-                            location: Location {
+                        violations.push(Violation::new("import", "wildcard", "Avoid wildcard imports; use explicit imports instead"
+                                .to_string(), Location {
                                 file: file.path.clone(),
                                 line,
                                 column,
                                 length: None,
-                            },
-                            suggestion: Some(
+                            }).with_suggestion(
                                 "Replace `*` with explicit item names".to_string(),
-                            ),
-                            fix: None,
-                            auto_fixable: false,
-                        });
+                            ));
                     }
                 }
                 Item::Mod(mod_item) => {
@@ -203,23 +195,15 @@ impl ImportDiscipline {
         for &(group, span) in &seen_groups {
             if group < max_group_seen && max_group_seen == 2 && group == 0 {
                 let start = span.start();
-                violations.push(Violation {
-                    discipline: "import",
-                    rule: "grouping",
-                    message: "std/core/alloc imports should appear before crate/self/super imports"
-                        .to_string(),
-                    location: Location {
+                violations.push(Violation::new("import", "grouping", "std/core/alloc imports should appear before crate/self/super imports"
+                        .to_string(), Location {
                         file: file.path.clone(),
                         line: start.line,
                         column: start.column + 1,
                         length: None,
-                    },
-                    suggestion: Some(
+                    }).with_suggestion(
                         "Move std/core/alloc imports before crate-local imports".to_string(),
-                    ),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    ));
             }
             if group > max_group_seen {
                 max_group_seen = group;
@@ -259,26 +243,18 @@ impl ImportDiscipline {
                 if let Some(seg) = leading_segment(&use_item.tree) {
                     if child_modules.contains(&seg) && seg != "self" {
                         let start = use_item.span().start();
-                        violations.push(Violation {
-                            discipline: "import",
-                            rule: "self_prefix",
-                            message: format!(
+                        violations.push(Violation::new("import", "self_prefix", format!(
                                 "use `self::{}` instead of `{}` when importing from a child module",
                                 seg, seg
-                            ),
-                            location: Location {
+                            ), Location {
                                 file: file.path.clone(),
                                 line: start.line,
                                 column: start.column + 1,
                                 length: None,
-                            },
-                            suggestion: Some(format!(
+                            }).with_suggestion(format!(
                                 "Replace `use {}::...` with `use self::{}::...`",
                                 seg, seg
-                            )),
-                            fix: None,
-                            auto_fixable: false,
-                        });
+                            )));
                     }
                 }
             }
@@ -311,26 +287,18 @@ impl ImportDiscipline {
             if spans.len() >= 2 {
                 for span in &spans[1..] {
                     let start = span.start();
-                    violations.push(Violation {
-                        discipline: "import",
-                        rule: "import_form",
-                        message: format!(
+                    violations.push(Violation::new("import", "import_form", format!(
                             "multiple imports share the prefix `{}`; merge them using nested syntax",
                             prefix
-                        ),
-                        location: Location {
+                        ), Location {
                             file: file.path.clone(),
                             line: start.line,
                             column: start.column + 1,
                             length: None,
-                        },
-                        suggestion: Some(format!(
+                        }).with_suggestion(format!(
                             "Merge imports with prefix `{}` into a single `use {}::{{...}}`",
                             prefix, prefix
-                        )),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        )));
                 }
             }
         }

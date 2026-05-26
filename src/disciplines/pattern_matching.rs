@@ -47,20 +47,12 @@ impl<'ast, 'a> Visit<'ast> for RefPatternVisitor<'a> {
         for input in &node.inputs {
             if matches!(input, Pat::Reference(_)) {
                 let (line, column) = get_pat_location(input, self.file);
-                self.violations.push(Violation {
-                    discipline: "pattern_matching",
-                    rule: "no_ref_pattern",
-                    message: "Avoid reference patterns in closure arguments; prefer `|x| *x` over `|&x| x`".to_string(),
-                    location: Location {
+                self.violations.push(Violation::new("pattern_matching", "no_ref_pattern", "Avoid reference patterns in closure arguments; prefer `|x| *x` over `|&x| x`".to_string(), Location {
                         file: self.file.path.clone(),
                         line,
                         column,
                         length: None,
-                    },
-                    suggestion: Some("Use `|x| *x` instead of `|&x| x`".to_string()),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    }).with_suggestion("Use `|x| *x` instead of `|&x| x`".to_string()));
             }
         }
         // Continue visiting nested expressions
@@ -95,20 +87,12 @@ impl<'ast, 'a> Visit<'ast> for ParamPatternVisitor<'a> {
             if let syn::FnArg::Typed(pat_type) = input {
                 if is_destructuring_pattern(&pat_type.pat) {
                     let (line, column) = get_pat_location(&pat_type.pat, self.file);
-                    self.violations.push(Violation {
-                        discipline: "pattern_matching",
-                        rule: "no_param_pattern",
-                        message: "Avoid destructuring patterns in function parameters; destructure in the function body instead".to_string(),
-                        location: Location {
+                    self.violations.push(Violation::new("pattern_matching", "no_param_pattern", "Avoid destructuring patterns in function parameters; destructure in the function body instead".to_string(), Location {
                             file: self.file.path.clone(),
                             line,
                             column,
                             length: None,
-                        },
-                        suggestion: Some("Use a simple parameter name and destructure in the function body".to_string()),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        }).with_suggestion("Use a simple parameter name and destructure in the function body".to_string()));
                 }
             }
         }
@@ -189,26 +173,18 @@ impl PatternMatchingDiscipline {
             if has_multiple_indices || has_high_index {
                 for (node, idx) in accesses {
                     let (line, column) = get_expr_field_location(node, file);
-                    violations.push(Violation {
-                        discipline: "pattern_matching",
-                        rule: "no_tuple_index",
-                        message: format!(
+                    violations.push(Violation::new("pattern_matching", "no_tuple_index", format!(
                             "Avoid tuple indexing `.{}`; prefer pattern destructuring",
                             idx
-                        ),
-                        location: Location {
+                        ), Location {
                             file: file.path.clone(),
                             line,
                             column,
                             length: None,
-                        },
-                        suggestion: Some(
+                        }).with_suggestion(
                             "Use `let (a, b, ..) = tuple;` instead of `tuple.0`, `tuple.1`"
                                 .to_string(),
-                        ),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        ));
                 }
             }
         }

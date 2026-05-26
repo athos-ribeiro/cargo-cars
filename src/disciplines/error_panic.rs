@@ -70,20 +70,14 @@ impl ErrorPanicDiscipline {
 
             let (line, column) = file.line_map.offset_to_position(offset);
 
-            violations.push(Violation {
-                discipline: self.id(),
-                rule: "unwrap_usage",
-                message: "prefer `.expect(\"reason\")` over `.unwrap()`".to_string(),
-                location: Location {
+            violations.push(Violation::new(self.id(), "unwrap_usage", "prefer `.expect(\"reason\")` over `.unwrap()`".to_string(), Location {
                     file: file.path.clone(),
                     line,
                     column,
                     length: Some(mat.len()),
-                },
-                suggestion: Some(
+                }).with_suggestion(
                     "use `.expect(\"reason\")` to provide context on failure".to_string(),
-                ),
-                fix: Some(Fix {
+                ).with_fix(Fix {
                     description: "Replace `.unwrap()` with `.expect(\"TODO: add reason\")`"
                         .to_string(),
                     edits: vec![TextEdit {
@@ -91,9 +85,7 @@ impl ErrorPanicDiscipline {
                         end: mat.end(),
                         replacement: ".expect(\"TODO: add reason\")".to_string(),
                     }],
-                }),
-                auto_fixable: true,
-            });
+                }));
         }
 
         violations
@@ -107,23 +99,15 @@ impl ErrorPanicDiscipline {
             let offset = mat.start();
             let (line, column) = file.line_map.offset_to_position(offset);
 
-            violations.push(Violation {
-                discipline: self.id(),
-                rule: "error_message_format",
-                message: "error messages should start with a lowercase letter".to_string(),
-                location: Location {
+            violations.push(Violation::new(self.id(), "error_message_format", "error messages should start with a lowercase letter".to_string(), Location {
                     file: file.path.clone(),
                     line,
                     column,
                     length: Some(mat.len()),
-                },
-                suggestion: Some(
+                }).with_suggestion(
                     "start error messages with a lowercase letter, typically a verb like \"cannot\""
                         .to_string(),
-                ),
-                fix: None,
-                auto_fixable: false,
-            });
+                ));
         }
 
         violations
@@ -157,23 +141,15 @@ impl ErrorPanicDiscipline {
             let offset = mat.start();
             let (line, column) = file.line_map.offset_to_position(offset);
 
-            violations.push(Violation {
-                discipline: self.id(),
-                rule: "panic_message_format",
-                message: "panic messages for internal errors should start with \"internal error:\""
-                    .to_string(),
-                location: Location {
+            violations.push(Violation::new(self.id(), "panic_message_format", "panic messages for internal errors should start with \"internal error:\""
+                    .to_string(), Location {
                     file: file.path.clone(),
                     line,
                     column,
                     length: Some(mat.len()),
-                },
-                suggestion: Some(
+                }).with_suggestion(
                     "prefix the panic message with \"internal error: \"".to_string(),
-                ),
-                fix: None,
-                auto_fixable: false,
-            });
+                ));
         }
 
         violations

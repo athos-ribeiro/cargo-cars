@@ -1,6 +1,7 @@
 //! Integration tests for configuration system
 
-use assert_cmd::Command;
+mod common;
+
 use std::fs;
 use tempfile::TempDir;
 
@@ -25,9 +26,8 @@ fn main() {
 }
 "#).unwrap();
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars")
-        .arg("--config")
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--config")
         .arg(&config_file)
         .arg(&test_file);
     
@@ -39,18 +39,14 @@ fn main() {
 
 #[test]
 fn test_disciplines_flag() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars")
-        .arg("--disciplines")
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--disciplines")
         .arg("naming,import")
         .arg(&test_file);
     
@@ -62,18 +58,14 @@ fn main() {
 
 #[test]
 fn test_exclude_disciplines_flag() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars")
-        .arg("--exclude-disciplines")
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--exclude-disciplines")
         .arg("cosmetic")
         .arg(&test_file);
     
@@ -85,13 +77,10 @@ fn main() {
 
 #[test]
 fn test_quiet_mode() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
+    let (_temp, test_file) = common::setup_test_file("fn main() {}");
     
-    fs::write(&test_file, "fn main() {}").unwrap();
-    
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg("--quiet").arg(&test_file);
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--quiet").arg(&test_file);
     
     cmd.assert()
         .success();

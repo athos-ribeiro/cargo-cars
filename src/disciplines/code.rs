@@ -58,27 +58,19 @@ impl CodeDiscipline {
 
         for m in EMPTY_VEC_REGEX.find_iter(&file.content) {
             let (line, column) = file.line_map.offset_to_position(m.start());
-            violations.push(Violation {
-                discipline: "code",
-                rule: "empty_vec",
-                message: "Use `Vec::new()` instead of `vec![]` for empty vectors".to_string(),
-                location: Location {
+            violations.push(Violation::new("code", "empty_vec", "Use `Vec::new()` instead of `vec![]` for empty vectors".to_string(), Location {
                     file: file.path.clone(),
                     line,
                     column,
                     length: Some(m.end() - m.start()),
-                },
-                suggestion: Some("Replace with `Vec::new()`".to_string()),
-                fix: Some(Fix {
+                }).with_suggestion("Replace with `Vec::new()`".to_string()).with_fix(Fix {
                     description: "Replace `vec![]` with `Vec::new()`".to_string(),
                     edits: vec![TextEdit {
                         start: m.start(),
                         end: m.end(),
                         replacement: "Vec::new()".to_string(),
                     }],
-                }),
-                auto_fixable: true,
-            });
+                }));
         }
 
         violations
@@ -108,20 +100,12 @@ impl CodeDiscipline {
                     continue;
                 }
             }
-            violations.push(Violation {
-                discipline: "code",
-                rule: "prefer_collect",
-                message: "Prefer `.collect()` over `::from_iter()`".to_string(),
-                location: Location {
+            violations.push(Violation::new("code", "prefer_collect", "Prefer `.collect()` over `::from_iter()`".to_string(), Location {
                     file: file.path.clone(),
                     line,
                     column,
                     length: Some(m.end() - m.start()),
-                },
-                suggestion: Some("Use `.collect()` instead of `::from_iter()`".to_string()),
-                fix: None,
-                auto_fixable: false,
-            });
+                }).with_suggestion("Use `.collect()` instead of `::from_iter()`".to_string()));
         }
 
         violations
@@ -167,24 +151,18 @@ impl CodeDiscipline {
                                 let abs_offset = body_start + m.start();
                                 let (line, column) =
                                     file.line_map.offset_to_position(abs_offset);
-                                violations.push(Violation {
-                                    discipline: "code",
-                                    rule: "self_usage",
-                                    message: format!(
+                                violations.push(Violation::new("code", "self_usage", format!(
                                         "Use `Self` instead of `{}` inside impl block",
                                         type_name
-                                    ),
-                                    location: Location {
+                                    ), Location {
                                         file: file.path.clone(),
                                         line,
                                         column,
                                         length: Some(type_name.len()),
-                                    },
-                                    suggestion: Some(format!(
+                                    }).with_suggestion(format!(
                                         "Replace `{}` with `Self`",
                                         type_name
-                                    )),
-                                    fix: Some(Fix {
+                                    )).with_fix(Fix {
                                         description: format!(
                                             "Replace `{}` with `Self`",
                                             type_name
@@ -194,9 +172,7 @@ impl CodeDiscipline {
                                             end: abs_offset + type_name.len(),
                                             replacement: "Self".to_string(),
                                         }],
-                                    }),
-                                    auto_fixable: true,
-                                });
+                                    }));
                             }
                         }
                     }
@@ -260,20 +236,12 @@ impl<'a> Visit<'a> for DropVisitor<'a> {
                 // Convert proc_macro2 line/col to byte offset via line_map
                 let offset = line_col_to_byte_offset(&self.file.content, start.line, start.column);
                 let (line, column) = self.file.line_map.offset_to_position(offset);
-                self.violations.push(Violation {
-                    discipline: "code",
-                    rule: "avoid_drop",
-                    message: "Avoid explicit `drop()` calls; prefer scoped blocks to control drop timing".to_string(),
-                    location: Location {
+                self.violations.push(Violation::new("code", "avoid_drop", "Avoid explicit `drop()` calls; prefer scoped blocks to control drop timing".to_string(), Location {
                         file: self.file.path.clone(),
                         line,
                         column,
                         length: Some(4), // "drop"
-                    },
-                    suggestion: Some("Use a scoped block `{ ... }` instead of `drop()`".to_string()),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    }).with_suggestion("Use a scoped block `{ ... }` instead of `drop()`".to_string()));
             }
         }
         // Continue visiting child nodes
@@ -297,26 +265,18 @@ impl<'a> Visit<'a> for SelfAssocTypeVisitor<'a> {
             let start = span.start();
             let offset = line_col_to_byte_offset(&self.file.content, start.line, start.column);
             let (line, column) = self.file.line_map.offset_to_position(offset);
-            self.violations.push(Violation {
-                discipline: "code",
-                rule: "no_self_associated_type",
-                message: format!(
+            self.violations.push(Violation::new("code", "no_self_associated_type", format!(
                     "avoid constructing associated type with `Self::{}`, use the concrete type name",
                     assoc_name
-                ),
-                location: Location {
+                ), Location {
                     file: self.file.path.clone(),
                     line,
                     column,
                     length: None,
-                },
-                suggestion: Some(format!(
+                }).with_suggestion(format!(
                     "Replace `Self::{}` with the concrete type name",
                     assoc_name
-                )),
-                fix: None,
-                auto_fixable: false,
-            });
+                )));
         }
         syn::visit::visit_expr_struct(self, node);
     }

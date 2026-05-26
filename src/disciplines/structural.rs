@@ -89,26 +89,18 @@ impl StructuralDiscipline {
                     _ => "item",
                 };
                 let file_type = if is_lib { "lib.rs" } else { "mod.rs" };
-                violations.push(Violation {
-                    discipline: "structural",
-                    rule: "mod_rs_structure",
-                    message: format!(
+                violations.push(Violation::new("structural", "mod_rs_structure", format!(
                         "{} should not contain {}; move it to a submodule",
                         file_type, kind
-                    ),
-                    location: Location {
+                    ), Location {
                         file: file.path.clone(),
                         line: start.line,
                         column: start.column + 1,
                         length: None,
-                    },
-                    suggestion: Some(format!(
+                    }).with_suggestion(format!(
                         "Move this {} to a dedicated submodule",
                         kind
-                    )),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    )));
             }
         }
 
@@ -137,42 +129,26 @@ impl StructuralDiscipline {
             match item {
                 Item::Enum(e) if e.ident == "Error" => {
                     let start = e.ident.span().start();
-                    violations.push(Violation {
-                        discipline: "structural",
-                        rule: "error_location",
-                        message: "Error enum should be defined in lib.rs, not here".to_string(),
-                        location: Location {
+                    violations.push(Violation::new("structural", "error_location", "Error enum should be defined in lib.rs, not here".to_string(), Location {
                             file: file.path.clone(),
                             line: start.line,
                             column: start.column + 1,
                             length: Some(5),
-                        },
-                        suggestion: Some(
+                        }).with_suggestion(
                             "Move the Error enum to lib.rs".to_string(),
-                        ),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        ));
                 }
                 Item::Type(t) if t.ident == "Result" => {
                     let start = t.ident.span().start();
-                    violations.push(Violation {
-                        discipline: "structural",
-                        rule: "error_location",
-                        message: "Result type alias should be defined in lib.rs, not here"
-                            .to_string(),
-                        location: Location {
+                    violations.push(Violation::new("structural", "error_location", "Result type alias should be defined in lib.rs, not here"
+                            .to_string(), Location {
                             file: file.path.clone(),
                             line: start.line,
                             column: start.column + 1,
                             length: Some(6),
-                        },
-                        suggestion: Some(
+                        }).with_suggestion(
                             "Move the Result type alias to lib.rs".to_string(),
-                        ),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        ));
                 }
                 _ => {}
             }
@@ -204,26 +180,18 @@ impl StructuralDiscipline {
         if let Some(parent) = path.parent() {
             let sibling_dir = parent.join(stem);
             if sibling_dir.is_dir() {
-                return vec![Violation {
-                    discipline: "structural",
-                    rule: "prefer_mod_rs",
-                    message: format!(
+                return vec![Violation::new("structural", "prefer_mod_rs", format!(
                         "prefer `{}/mod.rs` over `{}.rs` alongside a `{}/` directory",
                         stem, stem, stem
-                    ),
-                    location: Location {
+                    ), Location {
                         file: file.path.clone(),
                         line: 1,
                         column: 1,
                         length: None,
-                    },
-                    suggestion: Some(format!(
+                    }).with_suggestion(format!(
                         "Rename `{}.rs` to `{}/mod.rs`",
                         stem, stem
-                    )),
-                    fix: None,
-                    auto_fixable: false,
-                }];
+                    ))];
             }
         }
 

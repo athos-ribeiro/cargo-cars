@@ -1,23 +1,20 @@
 //! Integration tests for auto-fix functionality
 
-use assert_cmd::Command;
+mod common;
+
 use predicates::prelude::*;
 use std::fs;
-use tempfile::TempDir;
 
 #[test]
 fn test_auto_fix_hex_case() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg("--fix").arg(&test_file);
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--fix").arg(&test_file);
     
     cmd.assert()
         .success();
@@ -28,19 +25,16 @@ fn main() {
 
 #[test]
 fn test_fix_without_flag_no_change() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
     let original = r#"
 fn main() {
     let x = 0xABCD;
 }
 "#;
     
-    fs::write(&test_file, original).unwrap();
+    let (_temp, test_file) = common::setup_test_file(original);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg(&test_file);
+    let mut cmd = common::cars_cmd();
+    cmd.arg(&test_file);
     
     cmd.assert()
         .failure()
@@ -53,17 +47,14 @@ fn main() {
 
 #[test]
 fn test_fixable_only_flag() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg("--fixable-only").arg(&test_file);
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--fixable-only").arg(&test_file);
     
     cmd.assert()
         .failure()
@@ -73,19 +64,16 @@ fn main() {
 
 #[test]
 fn test_fix_multiple_violations() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let a = 0xAB;
     let b = 0xCD;
     let c = 0xEF;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg("--fix").arg(&test_file);
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--fix").arg(&test_file);
     
     cmd.assert()
         .success();

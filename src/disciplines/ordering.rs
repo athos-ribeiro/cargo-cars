@@ -149,27 +149,19 @@ impl OrderingDiscipline {
                     message_parts.push("third-party traits should be in alphabetical order".to_string());
                 }
 
-                violations.push(Violation {
-                    discipline: "ordering",
-                    rule: "derive_order",
-                    message: message_parts.join("; "),
-                    location: Location {
+                violations.push(Violation::new("ordering", "derive_order", message_parts.join("; "), Location {
                         file: file.path.clone(),
                         line,
                         column,
                         length: Some(byte_end - byte_start),
-                    },
-                    suggestion: Some(replacement.clone()),
-                    fix: Some(Fix {
+                    }).with_suggestion(replacement.clone()).with_fix(Fix {
                         description: "Reorder derive traits".to_string(),
                         edits: vec![TextEdit {
                             start: byte_start,
                             end: byte_end,
                             replacement,
                         }],
-                    }),
-                    auto_fixable: true,
-                });
+                    }));
             }
         }
 
@@ -206,22 +198,14 @@ impl OrderingDiscipline {
                     let offset = line_col_to_byte_offset(&file.content, start.line, start.column);
                     let (line, column) = file.line_map.offset_to_position(offset);
 
-                    violations.push(Violation {
-                        discipline: "ordering",
-                        rule: "field_visibility_order",
-                        message: "Public fields should come before private fields".to_string(),
-                        location: Location {
+                    violations.push(Violation::new("ordering", "field_visibility_order", "Public fields should come before private fields".to_string(), Location {
                             file: file.path.clone(),
                             line,
                             column,
                             length: None,
-                        },
-                        suggestion: Some(
+                        }).with_suggestion(
                             "Move public fields before private fields".to_string(),
-                        ),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        ));
                     break; // one violation per struct
                 }
             }
@@ -256,25 +240,17 @@ impl OrderingDiscipline {
                 let offset = line_col_to_byte_offset(&file.content, start.line, start.column);
                 let (line, column) = file.line_map.offset_to_position(offset);
 
-                violations.push(Violation {
-                    discipline: "ordering",
-                    rule: "definition_order",
-                    message: format!(
+                violations.push(Violation::new("ordering", "definition_order", format!(
                         "Public {} should appear before private items",
                         kind
-                    ),
-                    location: Location {
+                    ), Location {
                         file: file.path.clone(),
                         line,
                         column,
                         length: None,
-                    },
-                    suggestion: Some(
+                    }).with_suggestion(
                         "Move public items before private items".to_string(),
-                    ),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    ));
             }
         }
 
@@ -323,22 +299,14 @@ impl OrderingDiscipline {
                     let offset =
                         line_col_to_byte_offset(&file.content, start.line, start.column);
                     let (line, column) = file.line_map.offset_to_position(offset);
-                    violations.push(Violation {
-                        discipline: "ordering",
-                        rule: "impl_block_order",
-                        message: "impl blocks should be ordered: inherent, then unsafe trait impls, then safe trait impls".to_string(),
-                        location: Location {
+                    violations.push(Violation::new("ordering", "impl_block_order", "impl blocks should be ordered: inherent, then unsafe trait impls, then safe trait impls".to_string(), Location {
                             file: file.path.clone(),
                             line,
                             column,
                             length: None,
-                        },
-                        suggestion: Some(
+                        }).with_suggestion(
                             "Reorder impl blocks: inherent first, then trait impls (unsafe before safe, std before local before third-party)".to_string(),
-                        ),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        ));
                 }
                 if priority > max_priority {
                     max_priority = priority;
@@ -422,25 +390,17 @@ impl<'ast, 'a> Visit<'ast> for DeclOrderVisitor<'a> {
                             2 => "let",
                             _ => "declaration",
                         };
-                        self.violations.push(Violation {
-                            discipline: "ordering",
-                            rule: "declaration_order",
-                            message: format!(
+                        self.violations.push(Violation::new("ordering", "declaration_order", format!(
                                 "`{}` declaration should appear before `{}` declarations",
                                 kind, prev_kind
-                            ),
-                            location: Location {
+                            ), Location {
                                 file: self.file.path.clone(),
                                 line,
                                 column,
                                 length: None,
-                            },
-                            suggestion: Some(
+                            }).with_suggestion(
                                 "Order declarations: const, static, let, let mut".to_string(),
-                            ),
-                            fix: None,
-                            auto_fixable: false,
-                        });
+                            ));
                         // Only report first violation per block
                         break;
                     }

@@ -1,24 +1,19 @@
 //! Integration tests for output formats
 
-use assert_cmd::Command;
+mod common;
+
 use predicates::prelude::*;
-use std::fs;
-use tempfile::TempDir;
 
 #[test]
 fn test_console_output_format() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars")
-        .arg("--format")
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--format")
         .arg("console")
         .arg(&test_file);
     
@@ -30,18 +25,14 @@ fn main() {
 
 #[test]
 fn test_json_output_format() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars")
-        .arg("--format")
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--format")
         .arg("json")
         .arg(&test_file);
     
@@ -55,18 +46,14 @@ fn main() {
 
 #[test]
 fn test_sarif_output_format() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars")
-        .arg("--format")
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--format")
         .arg("sarif")
         .arg(&test_file);
     
@@ -79,17 +66,14 @@ fn main() {
 
 #[test]
 fn test_default_format_is_console() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars").arg(&test_file);
+    let mut cmd = common::cars_cmd();
+    cmd.arg(&test_file);
     
     // Default should be console format
     cmd.assert()
@@ -100,18 +84,14 @@ fn main() {
 
 #[test]
 fn test_console_location_info() {
-    let temp = TempDir::new().unwrap();
-    let test_file = temp.path().join("test.rs");
-    
-    fs::write(&test_file, r#"
+    let (_temp, test_file) = common::setup_test_file(r#"
 fn main() {
     let x = 0xABCD;
 }
-"#).unwrap();
+"#);
     
-    let mut cmd = Command::cargo_bin("cargo-cars").unwrap();
-    cmd.arg("cars")
-        .arg("--format")
+    let mut cmd = common::cars_cmd();
+    cmd.arg("--format")
         .arg("console")
         .arg(&test_file);
     

@@ -27,8 +27,9 @@ pub use unsafe_code::UnsafeDiscipline;
 pub use structural::StructuralDiscipline;
 pub use comment::CommentDiscipline;
 
-use crate::Discipline;
 use crate::config::Config;
+use crate::Discipline;
+
 
 /// Registry of all available disciplines
 pub struct DisciplineRegistry {

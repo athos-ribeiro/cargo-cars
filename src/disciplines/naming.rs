@@ -61,26 +61,18 @@ impl<'a> GenericVisitor<'a> {
                 if name.len() > 1 {
                     let span = tp.ident.span();
                     let start = span.start();
-                    self.violations.push(Violation {
-                        discipline: "naming",
-                        rule: "generic_naming",
-                        message: format!(
+                    self.violations.push(Violation::new("naming", "generic_naming", format!(
                             "Generic type parameter `{}` should be a single letter (e.g., `T`, `U`, `V`)",
                             name
-                        ),
-                        location: Location {
+                        ), Location {
                             file: self.file.path.clone(),
                             line: start.line,
                             column: start.column + 1,
                             length: Some(name.len()),
-                        },
-                        suggestion: Some(format!(
+                        }).with_suggestion(format!(
                             "Rename `{}` to a single uppercase letter",
                             name
-                        )),
-                        fix: None,
-                        auto_fixable: false,
-                    });
+                        )));
                 }
             }
         }
@@ -138,26 +130,18 @@ impl<'ast, 'a> Visit<'ast> for PatternMatchVisitor<'a> {
                     if binding_name != field_name && binding_name != first_letter {
                         let span = pat_ident.ident.span();
                         let start = span.start();
-                        self.violations.push(Violation {
-                            discipline: "naming",
-                            rule: "pattern_match_vars",
-                            message: format!(
+                        self.violations.push(Violation::new("naming", "pattern_match_vars", format!(
                                 "Pattern variable `{}` should match field name `{}` or its first letter `{}`",
                                 binding_name, field_name, first_letter
-                            ),
-                            location: Location {
+                            ), Location {
                                 file: self.file.path.clone(),
                                 line: start.line,
                                 column: start.column + 1,
                                 length: Some(binding_name.len()),
-                            },
-                            suggestion: Some(format!(
+                            }).with_suggestion(format!(
                                 "Rename `{}` to `{}` or `{}`",
                                 binding_name, field_name, first_letter
-                            )),
-                            fix: None,
-                            auto_fixable: true,
-                        });
+                            )));
                     }
                 }
             }
@@ -201,26 +185,18 @@ impl NamingDiscipline {
             let name = &lifetime_text[1..]; // strip the leading '
             if HAS_DIGIT.is_match(name) {
                 let (line, column) = file.line_map.offset_to_position(mat.start());
-                violations.push(Violation {
-                    discipline: "naming",
-                    rule: "lifetime_naming",
-                    message: format!(
+                violations.push(Violation::new("naming", "lifetime_naming", format!(
                         "Lifetime `{}` should not contain numbers; use descriptive alphabetic names",
                         lifetime_text
-                    ),
-                    location: Location {
+                    ), Location {
                         file: file.path.clone(),
                         line,
                         column,
                         length: Some(lifetime_text.len()),
-                    },
-                    suggestion: Some(format!(
+                    }).with_suggestion(format!(
                         "Rename lifetime `{}` to remove numeric characters",
                         lifetime_text
-                    )),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    )));
             }
         }
         violations
@@ -259,26 +235,18 @@ impl<'a> SpellingVisitor<'a> {
         if let Some((us_word, uk_word)) = find_us_spelling(&name) {
             let span = ident.span();
             let start = span.start();
-            self.violations.push(Violation {
-                discipline: "naming",
-                rule: "uk_spelling",
-                message: format!(
+            self.violations.push(Violation::new("naming", "uk_spelling", format!(
                     "Identifier `{}` uses US spelling `{}`; prefer UK spelling `{}`",
                     name, us_word, uk_word
-                ),
-                location: Location {
+                ), Location {
                     file: self.file.path.clone(),
                     line: start.line,
                     column: start.column + 1,
                     length: Some(name.len()),
-                },
-                suggestion: Some(format!(
+                }).with_suggestion(format!(
                     "Use UK spelling: replace `{}` with `{}`",
                     us_word, uk_word
-                )),
-                fix: None,
-                auto_fixable: false,
-            });
+                )));
         }
     }
 }

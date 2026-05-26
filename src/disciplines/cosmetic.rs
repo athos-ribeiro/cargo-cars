@@ -73,32 +73,24 @@ impl CosmeticDiscipline {
                     HexCase::Any => continue,
                 };
                 
-                violations.push(Violation {
-                    discipline: self.id(),
-                    rule: "hex_case",
-                    message: format!("use {} for hex literals", 
+                violations.push(Violation::new(self.id(), "hex_case", format!("use {} for hex literals", 
                         if matches!(self.hex_case, HexCase::Lower) {
                             "lowercase"
                         } else {
                             "uppercase"
-                        }),
-                    location: Location {
+                        }), Location {
                         file: file.path.clone(),
                         line,
                         column,
                         length: Some(hex_str.len()),
-                    },
-                    suggestion: Some(format!("use {} instead", expected)),
-                    fix: Some(Fix {
+                    }).with_suggestion(format!("use {} instead", expected)).with_fix(Fix {
                         description: format!("Replace {} with {}", hex_str, expected),
                         edits: vec![TextEdit {
                             start: matched.start(),
                             end: matched.end(),
                             replacement: expected,
                         }],
-                    }),
-                    auto_fixable: true,
-                });
+                    }));
             }
         }
         
@@ -183,20 +175,12 @@ impl CosmeticDiscipline {
                             if usage_count == 1 {
                                 let byte_offset = lines[..=i].iter().map(|l| l.len() + 1).sum::<usize>();
                                 let (vline, vcol) = file.line_map.offset_to_position(byte_offset);
-                                violations.push(Violation {
-                                    discipline: self.id(),
-                                    rule: "spacing",
-                                    message: "unnecessary blank line after variable declaration used only in the next statement".to_string(),
-                                    location: Location {
+                                violations.push(Violation::new(self.id(), "spacing", "unnecessary blank line after variable declaration used only in the next statement".to_string(), Location {
                                         file: file.path.clone(),
                                         line: vline,
                                         column: vcol,
                                         length: None,
-                                    },
-                                    suggestion: Some("remove the blank line between the declaration and its usage".to_string()),
-                                    fix: None,
-                                    auto_fixable: false,
-                                });
+                                    }).with_suggestion("remove the blank line between the declaration and its usage".to_string()));
                             }
                         }
                     }

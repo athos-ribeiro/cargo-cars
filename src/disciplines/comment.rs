@@ -112,24 +112,16 @@ impl<'a> DocLengthVisitor<'a> {
         if let Some((line, text)) = doc_comment_text(attrs) {
             let sentence = first_sentence(&text);
             if sentence.len() > self.max_len {
-                self.violations.push(Violation {
-                    discipline: "comment",
-                    rule: "doc_comment_length",
-                    message: format!(
+                self.violations.push(Violation::new("comment", "doc_comment_length", format!(
                         "First sentence of doc comment is {} characters (max {})",
                         sentence.len(),
                         self.max_len
-                    ),
-                    location: Location {
+                    ), Location {
                         file: self.file.path.clone(),
                         line,
                         column: 1,
                         length: None,
-                    },
-                    suggestion: Some("Shorten the first sentence of the doc comment.".to_string()),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    }).with_suggestion("Shorten the first sentence of the doc comment.".to_string()));
             }
         }
     }
@@ -252,26 +244,18 @@ impl<'a, 'ast> Visit<'ast> for IndefiniteArticleVisitor<'a> {
                                 && word_boundary_after
                                 && is_param_reference(&text_lower, abs_pos)
                             {
-                                self.violations.push(Violation {
-                                    discipline: "comment",
-                                    rule: "indefinite_article",
-                                    message: format!(
+                                self.violations.push(Violation::new("comment", "indefinite_article", format!(
                                         "Doc comment uses indefinite article with parameter '{}': consider using 'the {}' instead",
                                         param, param
-                                    ),
-                                    location: Location {
+                                    ), Location {
                                         file: self.file.path.clone(),
                                         line,
                                         column: 1,
                                         length: None,
-                                    },
-                                    suggestion: Some(format!(
+                                    }).with_suggestion(format!(
                                         "Use 'the {}' instead of '{}{}'",
                                         param, article, param
-                                    )),
-                                    fix: None,
-                                    auto_fixable: false,
-                                });
+                                    )));
                             }
                             search_from = abs_pos + 1;
                         }

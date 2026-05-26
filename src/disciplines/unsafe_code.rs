@@ -69,22 +69,14 @@ impl<'ast, 'a> Visit<'ast> for UnsafeBlockVisitor<'a> {
         }
 
         if !found_safety {
-            self.violations.push(Violation {
-                discipline: "unsafe_code",
-                rule: "safety_comment",
-                message: "Unsafe block is missing a `// SAFETY:` comment".to_string(),
-                location: Location {
+            self.violations.push(Violation::new("unsafe_code", "safety_comment", "Unsafe block is missing a `// SAFETY:` comment".to_string(), Location {
                     file: self.file.path.clone(),
                     line: start_line,
                     column: 1,
                     length: None,
-                },
-                suggestion: Some(
+                }).with_suggestion(
                     "Add a `// SAFETY: <reason>` comment before the unsafe block".to_string(),
-                ),
-                fix: None,
-                auto_fixable: false,
-            });
+                ));
         }
 
         syn::visit::visit_expr_unsafe(self, node);
@@ -115,24 +107,16 @@ impl<'ast, 'a> Visit<'ast> for UnsafeFnVisitor<'a> {
 
             if !has_safety_doc {
                 let start_line = node.sig.fn_token.span.start().line;
-                self.violations.push(Violation {
-                    discipline: "unsafe_code",
-                    rule: "unsafe_fn_docs",
-                    message: "Unsafe function is missing a `# Safety` section in its documentation"
-                        .to_string(),
-                    location: Location {
+                self.violations.push(Violation::new("unsafe_code", "unsafe_fn_docs", "Unsafe function is missing a `# Safety` section in its documentation"
+                        .to_string(), Location {
                         file: self.file.path.clone(),
                         line: start_line,
                         column: 1,
                         length: None,
-                    },
-                    suggestion: Some(
+                    }).with_suggestion(
                         "Add a `/// # Safety` doc comment documenting the safety requirements"
                             .to_string(),
-                    ),
-                    fix: None,
-                    auto_fixable: false,
-                });
+                    ));
             }
         }
 
@@ -153,25 +137,17 @@ impl<'ast, 'a> Visit<'ast> for LargeUnsafeBlockVisitor<'a> {
         let block_lines = end_line.saturating_sub(start_line) + 1;
 
         if block_lines > self.max_lines {
-            self.violations.push(Violation {
-                discipline: "unsafe_code",
-                rule: "large_unsafe_block",
-                message: format!(
+            self.violations.push(Violation::new("unsafe_code", "large_unsafe_block", format!(
                     "Unsafe block is {} lines long (max {})",
                     block_lines, self.max_lines
-                ),
-                location: Location {
+                ), Location {
                     file: self.file.path.clone(),
                     line: start_line,
                     column: 1,
                     length: None,
-                },
-                suggestion: Some(
+                }).with_suggestion(
                     "Break the unsafe block into smaller, focused unsafe blocks".to_string(),
-                ),
-                fix: None,
-                auto_fixable: false,
-            });
+                ));
         }
 
         syn::visit::visit_expr_unsafe(self, node);
