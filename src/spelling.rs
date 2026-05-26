@@ -113,7 +113,7 @@ static US_TO_UK: Lazy<HashMap<&'static str, &'static str>> = Lazy::new(|| {
 });
 
 /// Returns `true` if the hunspell en_GB dictionary is available.
-pub fn is_available() -> bool {
+pub(crate) fn is_available() -> bool {
     CHECKER.is_some()
 }
 
@@ -131,7 +131,7 @@ fn hunspell_check(word: &str) -> bool {
 }
 
 /// Split a snake_case or CamelCase identifier into individual words.
-pub fn split_identifier(ident: &str) -> Vec<String> {
+pub(crate) fn split_identifier(ident: &str) -> Vec<String> {
     let mut words = Vec::new();
     for part in ident.split('_') {
         if part.is_empty() {
