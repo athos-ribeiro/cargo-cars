@@ -36,10 +36,6 @@ pub struct DisciplineRegistry {
 }
 
 impl DisciplineRegistry {
-    pub fn new() -> Self {
-        Self::with_config(&Config::default())
-    }
-
     pub fn with_config(config: &Config) -> Self {
         let hex_case = match config.get_discipline_option("cosmetic", "hex_case") {
             Some("any") => cosmetic::HexCase::Any,
@@ -53,7 +49,12 @@ impl DisciplineRegistry {
                 Box::new(ImportDiscipline::default()),
                 Box::new(PatternMatchingDiscipline::default()),
                 Box::new(CodeDiscipline::default()),
-                Box::new(ErrorPanicDiscipline::default()),
+                Box::new(ErrorPanicDiscipline {
+                    allow_unwrap_in_tests: config
+                        .get_discipline_option("error_panic", "allow_unwrap_in_tests")
+                        .map(|v| v != "false")
+                        .unwrap_or(true),
+                }),
                 Box::new(FunctionDiscipline::default()),
                 Box::new(OrderingDiscipline::default()),
                 Box::new(UnsafeDiscipline::default()),
@@ -69,8 +70,4 @@ impl DisciplineRegistry {
     }
 }
 
-impl Default for DisciplineRegistry {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+
