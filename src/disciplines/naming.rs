@@ -8,7 +8,7 @@
 //! - Builder pattern naming
 
 use crate::{Discipline, ParsedFile, Violation, Location};
-use crate::spelling::dictionary::find_us_spelling;
+use crate::spelling::find_us_spelling;
 use syn::visit::Visit;
 use once_cell::sync::Lazy;
 use regex::Regex;
