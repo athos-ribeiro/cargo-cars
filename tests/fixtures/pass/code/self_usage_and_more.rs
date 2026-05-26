@@ -52,7 +52,7 @@ fn scoped_mutability() -> i32 {
 fn drop_with_scope(mutex: &std::sync::Mutex<i32>) {
     // Use scope instead of explicit drop
     {
-        let _lock = mutex.lock().unwrap();
+        let _lock = mutex.lock().expect("lock poisoned");
         // do work
     }
     // lock released

@@ -180,6 +180,55 @@ impl StructuralDiscipline {
 
         violations
     }
+
+    /// Check if a file uses the `foo.rs` + `foo/` pattern instead of `foo/mod.rs`.
+    fn check_prefer_mod_rs(&self, file: &ParsedFile) -> Vec<Violation> {
+        let path = &file.path;
+
+        // Only applies to .rs files that are not mod.rs, lib.rs, or main.rs
+        let file_name = match path.file_name().and_then(|n| n.to_str()) {
+            Some(name) => name,
+            None => return Vec::new(),
+        };
+
+        if file_name == "mod.rs" || file_name == "lib.rs" || file_name == "main.rs" {
+            return Vec::new();
+        }
+
+        if !file_name.ends_with(".rs") {
+            return Vec::new();
+        }
+
+        // Check if a sibling directory with the same stem exists
+        let stem = &file_name[..file_name.len() - 3]; // strip ".rs"
+        if let Some(parent) = path.parent() {
+            let sibling_dir = parent.join(stem);
+            if sibling_dir.is_dir() {
+                return vec![Violation {
+                    discipline: "structural",
+                    rule: "prefer_mod_rs",
+                    message: format!(
+                        "prefer `{}/mod.rs` over `{}.rs` alongside a `{}/` directory",
+                        stem, stem, stem
+                    ),
+                    location: Location {
+                        file: file.path.clone(),
+                        line: 1,
+                        column: 1,
+                        length: None,
+                    },
+                    suggestion: Some(format!(
+                        "Rename `{}.rs` to `{}/mod.rs`",
+                        stem, stem
+                    )),
+                    fix: None,
+                    auto_fixable: false,
+                }];
+            }
+        }
+
+        Vec::new()
+    }
 }
 
 impl Discipline for StructuralDiscipline {
@@ -191,6 +240,7 @@ impl Discipline for StructuralDiscipline {
         let mut violations = Vec::new();
         violations.extend(self.check_mod_rs_structure(file));
         violations.extend(self.check_error_location(file));
+        violations.extend(self.check_prefer_mod_rs(file));
         violations
     }
 
@@ -305,5 +355,25 @@ pub type Result<T> = std::result::Result<T, Error>;
         let violations = discipline.check(&file);
 
         assert_eq!(violations.len(), 0, "Error in lib.rs should not produce violations");
+    }
+
+    #[test]
+    fn test_prefer_mod_rs_no_sibling_dir() {
+        // File foo.rs without a sibling foo/ directory should pass
+        let source = "fn main() {}";
+        let file = parse_source_with_path(source, "/tmp/nonexistent_dir_xyz/foo.rs");
+        let discipline = StructuralDiscipline::default();
+        let violations = discipline.check(&file);
+        assert_eq!(violations.len(), 0);
+    }
+
+    #[test]
+    fn test_prefer_mod_rs_mod_rs_is_fine() {
+        let source = "pub mod sub;";
+        let file = parse_source_with_path(source, "src/mymod/mod.rs");
+        let discipline = StructuralDiscipline::default();
+        let violations = discipline.check(&file);
+        // mod.rs itself should never trigger prefer_mod_rs
+        assert!(violations.iter().all(|v| v.rule != "prefer_mod_rs"));
     }
 }

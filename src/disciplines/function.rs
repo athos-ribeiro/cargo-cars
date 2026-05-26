@@ -143,6 +143,65 @@ impl<'a> FunctionVisitor<'a> {
             }
         }
     }
+
+    /// Check that functions returning `Result<()>` don't tail-return another
+    /// function call directly. They should use `?` and explicit `Ok(())`.
+    fn check_no_information_return(&mut self, item_fn: &ItemFn) {
+        // Check if return type is Result<()>
+        let ret_str = match &item_fn.sig.output {
+            syn::ReturnType::Type(_, ty) => quote::quote!(#ty).to_string(),
+            _ => return,
+        };
+
+        // Conservative: match Result<()> with any error type
+        let normalized = ret_str.replace(' ', "");
+        if !normalized.starts_with("Result<()") {
+            return;
+        }
+
+        // Check the last statement in the block
+        let stmts = &item_fn.block.stmts;
+        if stmts.is_empty() {
+            return;
+        }
+
+        let last = &stmts[stmts.len() - 1];
+        // The last statement should be an expression (no semicolon) that is a function/method call
+        if let syn::Stmt::Expr(expr, None) = last {
+            // It's a tail expression without semicolon
+            // Check it's not Ok(...) and not a ? expression
+            let expr_str = quote::quote!(#expr).to_string();
+            if expr_str.starts_with("Ok") {
+                return;
+            }
+            // Check if it looks like a function/method call
+            match expr {
+                syn::Expr::Call(_) | syn::Expr::MethodCall(_) => {
+                    let start = item_fn.sig.ident.span().start();
+                    self.violations.push(Violation {
+                        discipline: "function",
+                        rule: "no_information_return",
+                        message: format!(
+                            "function `{}` returns `Result<()>` but tail-returns a call; use `?` and explicit `Ok(())`",
+                            item_fn.sig.ident
+                        ),
+                        location: Location {
+                            file: self.file.path.clone(),
+                            line: start.line,
+                            column: start.column + 1,
+                            length: None,
+                        },
+                        suggestion: Some(
+                            "Replace the tail call with `call()?; Ok(())`".to_string(),
+                        ),
+                        fix: None,
+                        auto_fixable: false,
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 /// Count occurrences of `ident` as a whole word in `text`.
@@ -178,6 +237,7 @@ impl<'ast, 'a> Visit<'ast> for FunctionVisitor<'a> {
     fn visit_item_fn(&mut self, node: &'ast ItemFn) {
         self.check_single_use_generics(node);
         self.check_unused_params(node);
+        self.check_no_information_return(node);
         syn::visit::visit_item_fn(self, node);
     }
 }
@@ -312,5 +372,52 @@ fn swap<T>(a: T, b: T) -> (T, T) {
             .filter(|v| v.rule == "single_use_generic")
             .collect();
         assert_eq!(generic_violations.len(), 0);
+    }
+
+    #[test]
+    fn test_no_information_return_violation() {
+        let source = r#"
+type Error = ();
+type Result<T> = std::result::Result<T, Error>;
+fn do_something() -> Result<()> { Ok(()) }
+
+fn setup() -> Result<()> {
+    do_something()
+}
+"#;
+
+        let file = parse_source(source);
+        let discipline = FunctionDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let ret_violations: Vec<_> = violations
+            .iter()
+            .filter(|v| v.rule == "no_information_return")
+            .collect();
+        assert_eq!(ret_violations.len(), 1);
+    }
+
+    #[test]
+    fn test_no_information_return_pass() {
+        let source = r#"
+type Error = ();
+type Result<T> = std::result::Result<T, Error>;
+fn do_something() -> Result<()> { Ok(()) }
+
+fn setup() -> Result<()> {
+    do_something()?;
+    Ok(())
+}
+"#;
+
+        let file = parse_source(source);
+        let discipline = FunctionDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let ret_violations: Vec<_> = violations
+            .iter()
+            .filter(|v| v.rule == "no_information_return")
+            .collect();
+        assert_eq!(ret_violations.len(), 0);
     }
 }

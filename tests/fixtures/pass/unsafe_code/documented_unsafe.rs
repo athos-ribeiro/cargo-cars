@@ -33,6 +33,5 @@ fn minimal_unsafe_scope() {
     
     // SAFETY: index is within bounds (1 < 3)
     let value = unsafe { *ptr.add(index) };
-    
     println!("{}", value);
 }

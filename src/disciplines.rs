@@ -28,6 +28,7 @@ pub use structural::StructuralDiscipline;
 pub use comment::CommentDiscipline;
 
 use crate::Discipline;
+use crate::config::Config;
 
 /// Registry of all available disciplines
 pub struct DisciplineRegistry {
@@ -36,9 +37,18 @@ pub struct DisciplineRegistry {
 
 impl DisciplineRegistry {
     pub fn new() -> Self {
+        Self::with_config(&Config::default())
+    }
+
+    pub fn with_config(config: &Config) -> Self {
+        let hex_case = match config.get_discipline_option("cosmetic", "hex_case") {
+            Some("any") => cosmetic::HexCase::Any,
+            Some("upper") => cosmetic::HexCase::Upper,
+            _ => cosmetic::HexCase::Lower,
+        };
         Self {
             disciplines: vec![
-                Box::new(CosmeticDiscipline::default()),
+                Box::new(CosmeticDiscipline { hex_case }),
                 Box::new(NamingDiscipline::default()),
                 Box::new(ImportDiscipline::default()),
                 Box::new(PatternMatchingDiscipline::default()),

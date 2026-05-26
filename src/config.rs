@@ -1,12 +1,28 @@
 //! Configuration system
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub disciplines: Vec<String>,
     pub exclude_disciplines: Vec<String>,
+    #[serde(skip)]
+    pub discipline_options: HashMap<String, HashMap<String, String>>,
+}
+
+/// File-level config format with `[cars]` section and optional `[disciplines.*]` tables.
+#[derive(Debug, Deserialize)]
+struct ConfigFile {
+    cars: Option<CarsSection>,
+    disciplines: Option<HashMap<String, HashMap<String, String>>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CarsSection {
+    disciplines: Option<Vec<String>>,
+    exclude_disciplines: Option<Vec<String>>,
 }
 
 impl Default for Config {
@@ -26,6 +42,7 @@ impl Default for Config {
                 "comment".to_string(),
             ],
             exclude_disciplines: vec![],
+            discipline_options: HashMap::new(),
         }
     }
 }
@@ -34,9 +51,32 @@ impl Config {
     pub fn load(path: &Path) -> crate::Result<Self> {
         let content = std::fs::read_to_string(path)
             .map_err(|e| crate::CarsError::ConfigError(format!("failed to read config file: {}", e)))?;
+        
+        // Try structured format first ([cars] + [disciplines.*])
+        if let Ok(file_config) = toml::from_str::<ConfigFile>(&content) {
+            if file_config.cars.is_some() || file_config.disciplines.is_some() {
+                let cars = file_config.cars.unwrap_or(CarsSection {
+                    disciplines: None,
+                    exclude_disciplines: None,
+                });
+                let default = Config::default();
+                return Ok(Config {
+                    disciplines: cars.disciplines.unwrap_or(default.disciplines),
+                    exclude_disciplines: cars.exclude_disciplines.unwrap_or(default.exclude_disciplines),
+                    discipline_options: file_config.disciplines.unwrap_or_default(),
+                });
+            }
+        }
+
+        // Fall back to flat format
         let config: Config = toml::from_str(&content)
             .map_err(|e| crate::CarsError::ConfigError(format!("failed to parse config: {}", e)))?;
         Ok(config)
+    }
+
+    /// Get an option for a specific discipline.
+    pub fn get_discipline_option(&self, discipline: &str, key: &str) -> Option<&str> {
+        self.discipline_options.get(discipline)?.get(key).map(|s| s.as_str())
     }
 
     /// Search for .cars.toml in the current directory and parents.

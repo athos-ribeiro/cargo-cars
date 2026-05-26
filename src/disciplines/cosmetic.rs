@@ -11,7 +11,9 @@ use once_cell::sync::Lazy;
 
 static HEX_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r"0x[0-9A-Fa-f]+").unwrap());
 
-pub struct CosmeticDiscipline;
+pub struct CosmeticDiscipline {
+    pub hex_case: HexCase,
+}
 
 pub enum HexCase {
     Lower,
@@ -19,11 +21,9 @@ pub enum HexCase {
     Any,
 }
 
-const DEFAULT_HEX_CASE: HexCase = HexCase::Lower;
-
 impl Default for CosmeticDiscipline {
     fn default() -> Self {
-        Self
+        Self { hex_case: HexCase::Lower }
     }
 }
 
@@ -47,7 +47,7 @@ impl CosmeticDiscipline {
     fn check_hex_case(&self, file: &ParsedFile) -> Vec<Violation> {
         let mut violations = Vec::new();
         
-        if matches!(DEFAULT_HEX_CASE, HexCase::Any) {
+        if matches!(self.hex_case, HexCase::Any) {
             return violations;
         }
         
@@ -59,7 +59,7 @@ impl CosmeticDiscipline {
             let has_uppercase = hex_digits.chars().any(|c| c.is_ascii_uppercase());
             let has_lowercase = hex_digits.chars().any(|c| c.is_ascii_lowercase());
             
-            let should_fix = match DEFAULT_HEX_CASE {
+            let should_fix = match self.hex_case {
                 HexCase::Lower => has_uppercase,
                 HexCase::Upper => has_lowercase,
                 HexCase::Any => false,
@@ -67,7 +67,7 @@ impl CosmeticDiscipline {
             
             if should_fix {
                 let (line, column) = file.line_map.offset_to_position(matched.start());
-                let expected = match DEFAULT_HEX_CASE {
+                let expected = match self.hex_case {
                     HexCase::Lower => hex_str.to_lowercase(),
                     HexCase::Upper => hex_str.to_uppercase(),
                     HexCase::Any => continue,
@@ -77,7 +77,7 @@ impl CosmeticDiscipline {
                     discipline: self.id(),
                     rule: "hex_case",
                     message: format!("use {} for hex literals", 
-                        if matches!(DEFAULT_HEX_CASE, HexCase::Lower) {
+                        if matches!(self.hex_case, HexCase::Lower) {
                             "lowercase"
                         } else {
                             "uppercase"
@@ -122,41 +122,82 @@ impl CosmeticDiscipline {
             if trimmed.starts_with("let ") && trimmed.ends_with(';') {
                 // Extract the variable name
                 if let Some(var_name) = extract_let_var_name(trimmed) {
-                    // Check if next line is blank and the line after uses the variable
+                    // Check if next line is blank and the line after (skipping comments)
+                    // uses the variable. A blank line before a SAFETY comment is acceptable.
                     if i + 2 < lines.len()
                         && lines[i + 1].trim().is_empty()
-                        && lines[i + 2].trim().contains(&var_name)
                     {
-                        // Count how many subsequent non-blank lines use this variable
-                        let mut usage_count = 0;
-                        for j in (i + 2)..lines.len() {
-                            let lt = lines[j].trim();
-                            if lt.is_empty() || lt == "}" {
+                        // Find the first non-blank, non-comment line after the blank
+                        let mut next_code_idx = i + 2;
+                        let mut has_safety_comment = false;
+                        while next_code_idx < lines.len() {
+                            let lt = lines[next_code_idx].trim();
+                            if lt.is_empty() {
                                 break;
                             }
-                            if lt.contains(&var_name) {
-                                usage_count += 1;
+                            if lt.starts_with("//") {
+                                if lt.starts_with("// SAFETY:") {
+                                    has_safety_comment = true;
+                                }
+                                next_code_idx += 1;
+                                continue;
                             }
+                            break;
                         }
-                        // If the variable is only used in the immediately next statement,
-                        // the blank line is unnecessary.
-                        if usage_count == 1 {
-                            let byte_offset = lines[..=i].iter().map(|l| l.len() + 1).sum::<usize>();
-                            let (vline, vcol) = file.line_map.offset_to_position(byte_offset);
-                            violations.push(Violation {
-                                discipline: self.id(),
-                                rule: "spacing",
-                                message: "unnecessary blank line after variable declaration used only in the next statement".to_string(),
-                                location: Location {
-                                    file: file.path.clone(),
-                                    line: vline,
-                                    column: vcol,
-                                    length: None,
-                                },
-                                suggestion: Some("remove the blank line between the declaration and its usage".to_string()),
-                                fix: None,
-                                auto_fixable: false,
-                            });
+
+                        // If there's a SAFETY comment, the blank line is justified
+                        if has_safety_comment {
+                            continue;
+                        }
+
+                        if next_code_idx < lines.len()
+                            && lines[next_code_idx].trim().contains(&var_name)
+                        {
+                            let next_line = lines[next_code_idx].trim();
+                            // Allow blank line before control flow statements
+                            if next_line.starts_with("if ")
+                                || next_line.starts_with("match ")
+                                || next_line.starts_with("while ")
+                                || next_line.starts_with("for ")
+                                || next_line.starts_with("loop ")
+                                || next_line.starts_with("loop{")
+                            {
+                                continue;
+                            }
+                            // Count how many subsequent non-blank lines use this variable
+                            let mut usage_count = 0;
+                            for j in next_code_idx..lines.len() {
+                                let lt = lines[j].trim();
+                                if lt.is_empty() || lt == "}" {
+                                    break;
+                                }
+                                if lt.starts_with("//") {
+                                    continue;
+                                }
+                                if lt.contains(&var_name) {
+                                    usage_count += 1;
+                                }
+                            }
+                            // If the variable is only used in the immediately next statement,
+                            // the blank line is unnecessary.
+                            if usage_count == 1 {
+                                let byte_offset = lines[..=i].iter().map(|l| l.len() + 1).sum::<usize>();
+                                let (vline, vcol) = file.line_map.offset_to_position(byte_offset);
+                                violations.push(Violation {
+                                    discipline: self.id(),
+                                    rule: "spacing",
+                                    message: "unnecessary blank line after variable declaration used only in the next statement".to_string(),
+                                    location: Location {
+                                        file: file.path.clone(),
+                                        line: vline,
+                                        column: vcol,
+                                        length: None,
+                                    },
+                                    suggestion: Some("remove the blank line between the declaration and its usage".to_string()),
+                                    fix: None,
+                                    auto_fixable: false,
+                                });
+                            }
                         }
                     }
                 }
@@ -256,7 +297,7 @@ fn main() {
         let file = parse_source(source);
         // This test is no longer meaningful since config is not externally settable.
         // We keep it to verify that CosmeticDiscipline::default() works.
-        let discipline = CosmeticDiscipline;
+        let discipline = CosmeticDiscipline::default();
         let violations = discipline.check(&file);
         
         // With default Lower config, uppercase hex is a violation

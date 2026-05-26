@@ -16,7 +16,7 @@ use crate::{Discipline, ParsedFile, Violation, Fix, TextEdit, Location, line_col
 use once_cell::sync::Lazy;
 use regex::Regex;
 use syn::visit::Visit;
-use syn::{Expr, ExprCall, ItemImpl};
+use syn::{Expr, ExprCall, ExprStruct, ItemImpl};
 
 static EMPTY_VEC_REGEX: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"vec!\[\s*\]|vec!\(\s*\)").unwrap());
@@ -44,6 +44,7 @@ impl Discipline for CodeDiscipline {
         violations.extend(self.check_explicit_drop(file));
         violations.extend(self.check_from_iter(file));
         violations.extend(self.check_self_usage(file));
+        violations.extend(self.check_self_associated_type(file));
 
         violations
     }
@@ -96,9 +97,17 @@ impl CodeDiscipline {
     /// Detect `Type::from_iter(...)` calls and suggest `.collect()`.
     fn check_from_iter(&self, file: &ParsedFile) -> Vec<Violation> {
         let mut violations = Vec::new();
+        let lines: Vec<&str> = file.content.lines().collect();
 
         for m in FROM_ITER_REGEX.find_iter(&file.content) {
             let (line, column) = file.line_map.offset_to_position(m.start());
+            // Skip matches inside comments
+            if line > 0 && line <= lines.len() {
+                let line_text = lines[line - 1].trim();
+                if line_text.starts_with("//") || line_text.starts_with("*") || line_text.starts_with("/*") {
+                    continue;
+                }
+            }
             violations.push(Violation {
                 discipline: "code",
                 rule: "prefer_collect",
@@ -223,6 +232,17 @@ impl CodeDiscipline {
         let end = span.end();
         Some(line_col_to_byte_offset(content, end.line, end.column))
     }
+
+    /// Detect construction of associated types via `Self::AssociatedType { ... }`.
+    /// The spec says to use concrete type names when constructing associated types.
+    fn check_self_associated_type(&self, file: &ParsedFile) -> Vec<Violation> {
+        let mut visitor = SelfAssocTypeVisitor {
+            file,
+            violations: Vec::new(),
+        };
+        syn::visit::visit_file(&mut visitor, &file.syntax);
+        visitor.violations
+    }
 }
 
 /// Visitor to find `drop(...)` calls in the AST.
@@ -258,6 +278,47 @@ impl<'a> Visit<'a> for DropVisitor<'a> {
         }
         // Continue visiting child nodes
         syn::visit::visit_expr_call(self, node);
+    }
+}
+
+/// Visitor to find `Self::AssociatedType { ... }` struct construction expressions.
+struct SelfAssocTypeVisitor<'a> {
+    file: &'a ParsedFile,
+    violations: Vec<Violation>,
+}
+
+impl<'a> Visit<'a> for SelfAssocTypeVisitor<'a> {
+    fn visit_expr_struct(&mut self, node: &'a ExprStruct) {
+        // Check if the path is `Self::Something`
+        let segments: Vec<_> = node.path.segments.iter().collect();
+        if segments.len() == 2 && segments[0].ident == "Self" {
+            let assoc_name = segments[1].ident.to_string();
+            let span = node.path.segments[0].ident.span();
+            let start = span.start();
+            let offset = line_col_to_byte_offset(&self.file.content, start.line, start.column);
+            let (line, column) = self.file.line_map.offset_to_position(offset);
+            self.violations.push(Violation {
+                discipline: "code",
+                rule: "no_self_associated_type",
+                message: format!(
+                    "avoid constructing associated type with `Self::{}`, use the concrete type name",
+                    assoc_name
+                ),
+                location: Location {
+                    file: self.file.path.clone(),
+                    line,
+                    column,
+                    length: None,
+                },
+                suggestion: Some(format!(
+                    "Replace `Self::{}` with the concrete type name",
+                    assoc_name
+                )),
+                fix: None,
+                auto_fixable: false,
+            });
+        }
+        syn::visit::visit_expr_struct(self, node);
     }
 }
 
@@ -477,5 +538,63 @@ fn process() {
             .filter(|v| v.rule == "prefer_collect")
             .collect();
         assert_eq!(from_iter_violations.len(), 1);
+    }
+
+    #[test]
+    fn test_self_associated_type_violation() {
+        let source = r#"
+struct SomeStruct { some: (), fields: () }
+
+trait Responder {
+    type Response;
+    fn respond(&self) -> Self::Response;
+}
+
+impl Responder for () {
+    type Response = SomeStruct;
+    fn respond(&self) -> Self::Response {
+        Self::Response { some: (), fields: () }
+    }
+}
+"#;
+
+        let file = parse_source(source);
+        let discipline = CodeDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let assoc_violations: Vec<_> = violations
+            .iter()
+            .filter(|v| v.rule == "no_self_associated_type")
+            .collect();
+        assert_eq!(assoc_violations.len(), 1);
+    }
+
+    #[test]
+    fn test_self_associated_type_pass() {
+        let source = r#"
+struct SomeStruct { some: (), fields: () }
+
+trait Responder {
+    type Response;
+    fn respond(&self) -> Self::Response;
+}
+
+impl Responder for () {
+    type Response = SomeStruct;
+    fn respond(&self) -> Self::Response {
+        SomeStruct { some: (), fields: () }
+    }
+}
+"#;
+
+        let file = parse_source(source);
+        let discipline = CodeDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let assoc_violations: Vec<_> = violations
+            .iter()
+            .filter(|v| v.rule == "no_self_associated_type")
+            .collect();
+        assert_eq!(assoc_violations.len(), 0);
     }
 }

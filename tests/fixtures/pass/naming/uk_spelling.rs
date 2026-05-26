@@ -12,12 +12,12 @@ fn cannot_process_empty_input(input: &str) -> bool {
 
 fn analyse_behaviour(data: &str) -> Result<(), Error> {
     if data.is_empty() {
-        return Err(Error::EmptyInput);
+        return Err(AnalysisError::EmptyInput);
     }
     Ok(())
 }
 
-enum Error {
+enum AnalysisError {
     EmptyInput,
     InvalidData,
 }

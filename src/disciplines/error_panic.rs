@@ -14,6 +14,8 @@ use regex::Regex;
 static UNWRAP_REGEX: Lazy<Regex> = Lazy::new(|| Regex::new(r"\.unwrap\(\)").unwrap());
 static ERR_UPPERCASE_REGEX: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"Err\("([A-Z])"#).unwrap());
+static PANIC_MSG_REGEX: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r#"panic!\(\s*"([^"]*)"#).unwrap());
 
 pub struct ErrorPanicDiscipline;
 
@@ -35,6 +37,7 @@ impl Discipline for ErrorPanicDiscipline {
 
         violations.extend(self.check_unwrap_usage(file));
         violations.extend(self.check_error_message_format(file));
+        violations.extend(self.check_panic_message_format(file));
 
         violations
     }
@@ -106,6 +109,56 @@ impl ErrorPanicDiscipline {
                 suggestion: Some(
                     "start error messages with a lowercase letter, typically a verb like \"cannot\""
                         .to_string(),
+                ),
+                fix: None,
+                auto_fixable: false,
+            });
+        }
+
+        violations
+    }
+
+    /// Check that panic messages for internal errors start with "internal error:".
+    /// Conservatively flags only panics whose message contains keywords indicating
+    /// an internal fault (e.g. "should", "unreachable", "impossible", "bug", "invariant").
+    fn check_panic_message_format(&self, file: &ParsedFile) -> Vec<Violation> {
+        let mut violations = Vec::new();
+
+        let internal_keywords = [
+            "should never", "should not", "shouldn't",
+            "unreachable", "impossible", "bug", "invariant",
+        ];
+
+        for cap in PANIC_MSG_REGEX.captures_iter(&file.content) {
+            let msg = &cap[1];
+            // Skip if already starts with "internal error:"
+            if msg.starts_with("internal error:") {
+                continue;
+            }
+
+            let msg_lower = msg.to_lowercase();
+            let is_internal = internal_keywords.iter().any(|kw| msg_lower.contains(kw));
+            if !is_internal {
+                continue;
+            }
+
+            let mat = cap.get(0).unwrap();
+            let offset = mat.start();
+            let (line, column) = file.line_map.offset_to_position(offset);
+
+            violations.push(Violation {
+                discipline: self.id(),
+                rule: "panic_message_format",
+                message: "panic messages for internal errors should start with \"internal error:\""
+                    .to_string(),
+                location: Location {
+                    file: file.path.clone(),
+                    line,
+                    column,
+                    length: Some(mat.len()),
+                },
+                suggestion: Some(
+                    "prefix the panic message with \"internal error: \"".to_string(),
                 ),
                 fix: None,
                 auto_fixable: false,
@@ -304,5 +357,63 @@ fn process() -> Result<(), String> {
         let violations = discipline.check(&file);
 
         assert_eq!(violations.len(), 0);
+    }
+
+    #[test]
+    fn test_panic_message_internal_error_violation() {
+        let source = r#"
+fn process() {
+    panic!("this should never happen");
+}
+"#;
+
+        let file = parse_source(source);
+        let discipline = ErrorPanicDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let panic_violations: Vec<_> = violations
+            .iter()
+            .filter(|v| v.rule == "panic_message_format")
+            .collect();
+        assert_eq!(panic_violations.len(), 1);
+    }
+
+    #[test]
+    fn test_panic_message_internal_error_pass() {
+        let source = r#"
+fn process() {
+    panic!("internal error: should never happen");
+}
+"#;
+
+        let file = parse_source(source);
+        let discipline = ErrorPanicDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let panic_violations: Vec<_> = violations
+            .iter()
+            .filter(|v| v.rule == "panic_message_format")
+            .collect();
+        assert_eq!(panic_violations.len(), 0);
+    }
+
+    #[test]
+    fn test_panic_message_normal_not_flagged() {
+        let source = r#"
+fn process() {
+    panic!("out of memory");
+}
+"#;
+
+        let file = parse_source(source);
+        let discipline = ErrorPanicDiscipline::default();
+        let violations = discipline.check(&file);
+
+        // Normal panic messages without internal-error keywords should not be flagged
+        let panic_violations: Vec<_> = violations
+            .iter()
+            .filter(|v| v.rule == "panic_message_format")
+            .collect();
+        assert_eq!(panic_violations.len(), 0);
     }
 }

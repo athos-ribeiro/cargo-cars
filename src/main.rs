@@ -122,7 +122,7 @@ fn main() {
     }
 
     // Build disciplines based on config
-    let registry = DisciplineRegistry::new();
+    let registry = DisciplineRegistry::with_config(&config);
     let disciplines: Vec<Box<dyn cargo_cars::Discipline>> = registry.into_disciplines()
         .into_iter()
         .filter(|d| config.should_check_discipline(d.id()))
@@ -177,6 +177,7 @@ fn main() {
                 if !args.quiet {
                     println!("Applied {} fixes ({} skipped)", report.fixes_applied, report.fixes_skipped);
                 }
+                all_violations.retain(|v| !v.auto_fixable);
             }
             Err(e) => {
                 eprintln!("Error applying fixes: {}", e);

@@ -8,7 +8,7 @@ inline suppression via comments, and UK spelling validation via hunspell.
 
 ## Installation
 
-Requires Rust >= 1.83.0, libclang, and `libhunspell-dev` at build time.
+Requires Rust >= 1.85.0, libclang, and `libhunspell-dev` at build time.
 
 For UK spelling checks at runtime (optional), you will also need
 `hunspell-en-gb`. If not installed, spelling checks fall back to a built-in
@@ -130,22 +130,23 @@ src/
   analyzer.rs          # Analysis orchestrator + suppression filtering
   config.rs            # Configuration loading (.cars.toml)
   suppression.rs       # Inline suppression comment parsing
+  disciplines.rs       # Discipline registry
   disciplines/         # One module per discipline
-    mod.rs             # Discipline registry
     cosmetic.rs        naming.rs          import.rs
     pattern_matching.rs code.rs           error_panic.rs
     function.rs        ordering.rs        unsafe_code.rs
     structural.rs      comment.rs
+  reporter.rs          # Reporter module declarations
   reporter/
     console.rs         json.rs            sarif.rs
-  fixer/
-    engine.rs          strategies.rs
+  fixer.rs             # Fix application engine
+  spelling.rs          # Spelling module declarations
   spelling/
     dictionary.rs      # UK spelling via hunspell + built-in word map
 tests/
-  integration/         # CLI end-to-end tests (assert_cmd)
-    test_basic_analysis.rs   test_auto_fix.rs
-    test_config.rs           test_output_formats.rs
+  test_basic_analysis.rs   test_auto_fix.rs
+  test_config.rs           test_output_formats.rs
+  test_fixtures.rs
   fixtures/
     pass/              # Code that should pass all checks
     fail/              # Code that should trigger violations
@@ -180,10 +181,7 @@ The `Discipline` trait:
 ```rust
 pub trait Discipline {
     fn id(&self) -> &'static str;
-    fn name(&self) -> &'static str;
     fn check(&self, file: &ParsedFile) -> Vec<Violation>;
-    fn fixable_rules(&self) -> &[&'static str];
-    fn fix(&self, file: &ParsedFile, violation: &Violation) -> Option<Fix>;
 }
 ```
 

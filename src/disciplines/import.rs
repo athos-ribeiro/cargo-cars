@@ -27,6 +27,8 @@ impl Discipline for ImportDiscipline {
         let mut violations = Vec::new();
         violations.extend(self.check_wildcard_imports(file));
         violations.extend(self.check_import_grouping(file));
+        violations.extend(self.check_self_prefix(file));
+        violations.extend(self.check_import_form(file));
         violations
     }
 
@@ -56,6 +58,34 @@ fn leading_segment(tree: &UseTree) -> Option<String> {
             None
         }
         UseTree::Group(_) => None,
+    }
+}
+
+/// For a use tree that imports a single item via a path (no groups, no globs),
+/// return (prefix, leaf_name). E.g. `use std::collections::HashMap` -> ("std::collections", "HashMap").
+fn extract_single_path_prefix(tree: &UseTree) -> Option<(String, String)> {
+    match tree {
+        UseTree::Path(path) => {
+            match &*path.tree {
+                UseTree::Name(name) => {
+                    Some((path.ident.to_string(), name.ident.to_string()))
+                }
+                UseTree::Rename(rename) => {
+                    Some((path.ident.to_string(), rename.ident.to_string()))
+                }
+                UseTree::Path(_) => {
+                    // Recurse and prepend current segment
+                    if let Some((sub_prefix, leaf)) = extract_single_path_prefix(&path.tree) {
+                        Some((format!("{}::{}", path.ident, sub_prefix), leaf))
+                    } else {
+                        None
+                    }
+                }
+                // Group or Glob means this isn't a single-item import
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 
@@ -193,6 +223,115 @@ impl ImportDiscipline {
             }
             if group > max_group_seen {
                 max_group_seen = group;
+            }
+        }
+
+        violations
+    }
+
+    /// Check that re-exports of child modules use `self::` prefix.
+    /// E.g., if `mod foo;` is declared, then `use foo::Bar` should be `use self::foo::Bar`.
+    fn check_self_prefix(&self, file: &ParsedFile) -> Vec<Violation> {
+        let mut violations = Vec::new();
+
+        // Collect names of declared child modules (those without a body)
+        let child_modules: Vec<String> = file
+            .syntax
+            .items
+            .iter()
+            .filter_map(|item| {
+                if let Item::Mod(m) = item {
+                    if m.content.is_none() {
+                        return Some(m.ident.to_string());
+                    }
+                }
+                None
+            })
+            .collect();
+
+        if child_modules.is_empty() {
+            return violations;
+        }
+
+        // Check use statements that start with a child module name (not prefixed with self::)
+        for item in &file.syntax.items {
+            if let Item::Use(use_item) = item {
+                if let Some(seg) = leading_segment(&use_item.tree) {
+                    if child_modules.contains(&seg) && seg != "self" {
+                        let start = use_item.span().start();
+                        violations.push(Violation {
+                            discipline: "import",
+                            rule: "self_prefix",
+                            message: format!(
+                                "use `self::{}` instead of `{}` when importing from a child module",
+                                seg, seg
+                            ),
+                            location: Location {
+                                file: file.path.clone(),
+                                line: start.line,
+                                column: start.column + 1,
+                                length: None,
+                            },
+                            suggestion: Some(format!(
+                                "Replace `use {}::...` with `use self::{}::...`",
+                                seg, seg
+                            )),
+                            fix: None,
+                            auto_fixable: false,
+                        });
+                    }
+                }
+            }
+        }
+
+        violations
+    }
+
+    /// Check for Java-style imports that share a common prefix and could be merged.
+    fn check_import_form(&self, file: &ParsedFile) -> Vec<Violation> {
+        let mut violations = Vec::new();
+
+        // Collect single-item use paths with their full prefix
+        let mut path_groups: std::collections::HashMap<String, Vec<proc_macro2::Span>> =
+            std::collections::HashMap::new();
+
+        for item in &file.syntax.items {
+            if let Item::Use(use_item) = item {
+                if let Some((prefix, _leaf)) = extract_single_path_prefix(&use_item.tree) {
+                    path_groups
+                        .entry(prefix)
+                        .or_default()
+                        .push(use_item.span());
+                }
+            }
+        }
+
+        // Flag groups with 2+ entries (the 2nd and subsequent are violations)
+        for (prefix, spans) in &path_groups {
+            if spans.len() >= 2 {
+                for span in &spans[1..] {
+                    let start = span.start();
+                    violations.push(Violation {
+                        discipline: "import",
+                        rule: "import_form",
+                        message: format!(
+                            "multiple imports share the prefix `{}`; merge them using nested syntax",
+                            prefix
+                        ),
+                        location: Location {
+                            file: file.path.clone(),
+                            line: start.line,
+                            column: start.column + 1,
+                            length: None,
+                        },
+                        suggestion: Some(format!(
+                            "Merge imports with prefix `{}` into a single `use {}::{{...}}`",
+                            prefix, prefix
+                        )),
+                        fix: None,
+                        auto_fixable: false,
+                    });
+                }
             }
         }
 
@@ -350,5 +489,71 @@ fn main() {}
 
         // std imports after crate imports should flag a grouping violation
         assert!(violations.iter().any(|v| v.rule == "grouping"));
+    }
+
+    #[test]
+    fn test_self_prefix_violation() {
+        let source = r#"
+mod foo;
+mod bar;
+
+pub use foo::Foo;
+pub use bar::Bar;
+"#;
+
+        let file = parse_source(source);
+        let discipline = ImportDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let self_violations: Vec<_> = violations.iter().filter(|v| v.rule == "self_prefix").collect();
+        assert_eq!(self_violations.len(), 2);
+    }
+
+    #[test]
+    fn test_self_prefix_pass() {
+        let source = r#"
+mod foo;
+mod bar;
+
+pub use self::foo::Foo;
+pub use self::bar::Bar;
+"#;
+
+        let file = parse_source(source);
+        let discipline = ImportDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let self_violations: Vec<_> = violations.iter().filter(|v| v.rule == "self_prefix").collect();
+        assert_eq!(self_violations.len(), 0);
+    }
+
+    #[test]
+    fn test_import_form_java_style_violation() {
+        let source = r#"
+use starlark::values::AllocValue;
+use starlark::values::Freeze;
+use starlark::values::StarlarkValue;
+"#;
+
+        let file = parse_source(source);
+        let discipline = ImportDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let form_violations: Vec<_> = violations.iter().filter(|v| v.rule == "import_form").collect();
+        assert_eq!(form_violations.len(), 2); // 2nd and 3rd are violations
+    }
+
+    #[test]
+    fn test_import_form_nested_pass() {
+        let source = r#"
+use starlark::values::{AllocValue, Freeze, StarlarkValue};
+"#;
+
+        let file = parse_source(source);
+        let discipline = ImportDiscipline::default();
+        let violations = discipline.check(&file);
+
+        let form_violations: Vec<_> = violations.iter().filter(|v| v.rule == "import_form").collect();
+        assert_eq!(form_violations.len(), 0);
     }
 }
