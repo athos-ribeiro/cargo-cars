@@ -85,20 +85,59 @@ let z = 0xFF;    // suppresses all rules
 
 ## Configuration
 
-Create `.cars.toml` in your project root:
+`cargo-cars` looks for a `.cars.toml` file starting from the current working
+directory and searching upward through parent directories until one is found.
+You can override this with `--config <path>`.
+
+CLI arguments always take precedence over the config file.
+
+### Flat format
+
+The simplest configuration uses top-level keys:
 
 ```toml
 disciplines = ["cosmetic", "naming", "import", "pattern_matching",
     "code", "error_panic", "function", "ordering",
     "unsafe_code", "structural", "comment"]
 exclude_disciplines = []
-exclude_paths = ["target/**"]
-format = "console"
-auto_fix = false
-fixable_only = false
 ```
 
-CLI arguments take precedence over the config file.
+### Structured format
+
+The structured format uses a `[cars]` section and optional `[disciplines.<name>]`
+tables for per-discipline key/value options:
+
+```toml
+[cars]
+disciplines = ["cosmetic", "naming", "code", "error_panic"]
+exclude_disciplines = ["comment"]
+
+[disciplines.cosmetic]
+hex_case = "lower"  # "lower" (default), "upper", or "any"
+
+[disciplines.error_panic]
+allow_unwrap_in_tests = "true"  # "true" (default) or "false"
+```
+
+### Configuration reference
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `disciplines` | array of strings | All 11 disciplines | Which disciplines to enable |
+| `exclude_disciplines` | array of strings | `[]` | Disciplines to skip (applied after `disciplines`) |
+| `[disciplines.<name>]` | table of key/value strings | `{}` | Per-discipline options passed to the checker |
+
+### Per-discipline options
+
+| Discipline | Key | Values | Default | Description |
+|---|---|---|---|---|
+| `cosmetic` | `hex_case` | `lower`, `upper`, `any` | `lower` | Required case for hex literals |
+| `error_panic` | `allow_unwrap_in_tests` | `true`, `false` | `true` | Whether `.unwrap()` is allowed in test code |
+
+### Available discipline IDs
+
+`cosmetic`, `naming`, `import`, `pattern_matching`, `code`, `error_panic`,
+`function`, `ordering`, `unsafe_code`, `structural`, `comment`
 
 ## Output formats
 
