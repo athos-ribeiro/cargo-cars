@@ -17,13 +17,24 @@ static ERR_UPPERCASE_REGEX: Lazy<Regex> =
 static PANIC_MSG_REGEX: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"panic!\(\s*"([^"]*)"#).unwrap());
 
-pub struct ErrorPanicDiscipline;
-
-const ALLOW_UNWRAP_IN_TESTS: bool = true;
+/// Discipline for error and panic handling checks.
+pub struct ErrorPanicDiscipline {
+    /// When `true` (default), `.unwrap()` calls inside test functions and `#[cfg(test)]`
+    /// modules are not flagged as violations.
+    ///
+    /// Configure via `cars.toml`:
+    /// ```toml
+    /// [disciplines.error_panic]
+    /// allow_unwrap_in_tests = true  # default: true. Set to false to flag .unwrap() in tests.
+    /// ```
+    pub allow_unwrap_in_tests: bool,
+}
 
 impl Default for ErrorPanicDiscipline {
     fn default() -> Self {
-        Self
+        Self {
+            allow_unwrap_in_tests: true,
+        }
     }
 }
 
@@ -52,7 +63,7 @@ impl ErrorPanicDiscipline {
         for mat in UNWRAP_REGEX.find_iter(&file.content) {
             let offset = mat.start();
 
-            if ALLOW_UNWRAP_IN_TESTS && Self::is_in_test_context(&file.content, offset)
+            if self.allow_unwrap_in_tests && Self::is_in_test_context(&file.content, offset)
             {
                 continue;
             }
