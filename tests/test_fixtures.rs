@@ -4,7 +4,7 @@
 //! in the pass and fail directories.
 
 use assert_cmd::Command;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use walkdir::WalkDir;
 
 fn get_fixtures_dir() -> PathBuf {
